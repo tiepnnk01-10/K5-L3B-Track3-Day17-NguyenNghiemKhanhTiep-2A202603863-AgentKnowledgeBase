@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from pathlib import Path
 import time
 import urllib.request
 from html import unescape
@@ -186,7 +187,7 @@ def read_page(path) -> dict:
         meta[key.strip()] = value.strip()
     for key in ("links", "symbols"):
         meta[key] = [v for v in meta.get(key, "").split(", ") if v]
-    meta["slug"] = str(path).rsplit("/", 1)[-1][:-3]
+    meta["slug"] = Path(path).stem   # Path, not "/": works with Windows separators too
     meta["markdown"] = body
     return meta
 

@@ -45,8 +45,58 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    title = page["title"]
+    sections: list[tuple[str, list[str]]] = []        # (breadcrumb, body lines) in page order
+    path: list[tuple[int, str]] = []                   # heading stack below the H1
+    body: list[str] = []
+    in_code = False
+
+    def crumb() -> str:
+        return " > ".join([title] + [text for _, text in path])
+
+    for line in page["markdown"].splitlines():
+        if _FENCE.match(line.strip()):
+            in_code = not in_code
+        heading = None if in_code else _HEADING.match(line)
+        if not heading:
+            body.append(line)
+            continue
+        sections.append((crumb(), body))
+        body = []
+        level, text = len(heading.group(1)), heading.group(2).strip()
+        if level == 1:                                 # the page title: never part of the path
+            path = []
+            continue
+        path = [(lv, t) for lv, t in path if lv < level] + [(level, text)]
+    sections.append((crumb(), body))
+
+    out: list[dict] = []
+    for breadcrumb, lines in sections:
+        text = "\n".join(lines).strip()
+        for piece in _split_long(text, max_chars):
+            out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n{piece}"))
+    return out
+
+
+def _split_long(text: str, max_chars: int) -> list[str]:
+    """Split on blank lines into pieces of at most ~max_chars; empty text gives no piece."""
+    if not text:
+        return []
+    if len(text) <= max_chars:
+        return [text]
+    pieces, current = [], ""
+    for para in re.split(r"\n\s*\n", text):
+        para = para.strip()
+        if not para:
+            continue
+        if current and len(current) + 2 + len(para) > max_chars:
+            pieces.append(current)
+            current = para
+        else:
+            current = f"{current}\n\n{para}" if current else para
+    if current:
+        pieces.append(current)
+    return pieces
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
